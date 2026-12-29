@@ -1,0 +1,18 @@
+resources:
+  pipelines:
+    freight:
+      name: freight
+      catalog: ${var.catalog}
+      schema: ${resources.schemas.silver.name}
+      serverless: true
+      continuous: false
+      root_path: ../src
+      libraries:
+        - glob:
+            include: ../src/freight/pipeline/**
+      configuration:
+        freight.landing: /Volumes/${var.catalog}/${resources.schemas.bronze.name}/${resources.volumes.landing.name}
+        freight.bronze_schema: ${var.catalog}.${resources.schemas.bronze.name}
+      environment:
+        dependencies:
+          - --editable ${workspace.file_path}

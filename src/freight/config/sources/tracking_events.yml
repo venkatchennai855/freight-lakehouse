@@ -1,0 +1,5 @@
+name: tracking_events
+format: json
+path: tracking_events/
+schema_file: tracking_events.ddl
+target: tracking_events_raw

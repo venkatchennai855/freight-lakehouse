@@ -1,0 +1,8 @@
+name: shipments
+format: xml
+path: shipments/
+# One row per manifest. Splitting on shipment would lose the manifest ID and creation time.
+reader_options:
+  rowTag: manifest
+schema_file: shipments.ddl
+target: shipments_raw

@@ -1,0 +1,22 @@
+resources:
+  schemas:
+    bronze:
+      catalog_name: ${var.catalog}
+      name: freight_bronze
+      comment: Raw freight data, as received
+    silver:
+      catalog_name: ${var.catalog}
+      name: freight_silver
+      comment: Validated and deduplicated freight data, history and quarantine
+    gold:
+      catalog_name: ${var.catalog}
+      name: freight_gold
+      comment: Freight star schema
+
+  volumes:
+    landing:
+      catalog_name: ${var.catalog}
+      schema_name: ${resources.schemas.bronze.name}
+      name: landing
+      volume_type: MANAGED
+      comment: Synthetic source files waiting to be ingested

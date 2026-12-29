@@ -1,0 +1,5 @@
+name: customers
+format: json
+path: customers/
+schema_file: customers.ddl
+target: customers_raw

@@ -1,0 +1,20 @@
+bundle:
+  name: freight_lakehouse
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Unity Catalog catalog that holds the project schemas
+    default: workspace
+
+# No workspace host is set here. Pass --profile on every command.
+targets:
+  dev:
+    mode: development
+    default: true
+  prod:
+    mode: production
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}

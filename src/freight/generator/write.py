@@ -1,5 +1,7 @@
 """Write generated data as landing files."""
 
+import csv
+import io
 import json
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Iterable
@@ -7,7 +9,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from freight.generator.build import Dataset, Row
+from freight.generator.build import START, Dataset, Row
 
 
 def write(dataset: Dataset, out: Path) -> None:
@@ -28,6 +30,7 @@ def write(dataset: Dataset, out: Path) -> None:
     _write_json_lines(
         landing / "customers", dataset.customer_changes, day=lambda row: row["lands_on"]
     )
+    _write_text(landing / "carriers" / f"{START:%Y-%m-%d}.csv", _csv(dataset.carriers))
     _write_text(answer_key, json.dumps(dataset.answer_key, indent=2) + "\n")
 
 
@@ -52,6 +55,14 @@ def _write_json_lines(folder: Path, rows: Iterable[Row], day: Callable[[Row], da
         by_day.setdefault(day(row), []).append(json.dumps(fields))
     for landed, lines in sorted(by_day.items()):
         _write_text(folder / f"{landed:%Y-%m-%d}.json", "\n".join(lines) + "\n")
+
+
+def _csv(rows: list[Row]) -> str:
+    text = io.StringIO()
+    writer = csv.DictWriter(text, fieldnames=list(rows[0]), lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    return text.getvalue()
 
 
 def _manifest_xml(manifest: Row) -> str:

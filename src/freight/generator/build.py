@@ -12,6 +12,7 @@ CITIES = ["Adelaide", "Brisbane", "Cairns", "Darwin", "Hobart", "Melbourne", "Pe
 SEGMENTS = ["enterprise", "mid_market", "small_business"]
 SERVICE_DAYS = {"economy": 5, "standard": 3, "express": 1}
 EVENT_TYPES = ["PICKED_UP", "ARRIVED_HUB", "OUT_FOR_DELIVERY", "DELIVERED"]
+CARRIERS = ["Coastline Freight", "Fraser, Lee & Co", "Outback Haulage", "Red Dune Logistics"]
 GOODS = ["books", "clothing", "furniture", "machine parts", "medical supplies", "toys"]
 
 Row = dict[str, Any]
@@ -36,6 +37,7 @@ class Dataset:
     manifests: list[Row]
     tracking_events: list[Row]
     customer_changes: list[Row]
+    carriers: list[Row]
     answer_key: Row
 
 
@@ -49,6 +51,8 @@ def build(settings: GeneratorSettings) -> Dataset:
     current = {row["shipment_id"]: row for row in shipments}
     current.update({row["shipment_id"]: row for row in corrections})
     events, event_key = _tracking_events(rng, list(current.values()))
+
+    carriers = _carriers(settings)
 
     operations = Counter(row["operation"] for row in changes)
     answer_key = {
@@ -77,8 +81,9 @@ def build(settings: GeneratorSettings) -> Dataset:
             "current": operations["INSERT"] - operations["DELETE"],
             "deleted": operations["DELETE"],
         },
+        "carriers": {"rows_written": len(carriers)},
     }
-    return Dataset(manifests, events, changes, answer_key)
+    return Dataset(manifests, events, changes, carriers, answer_key)
 
 
 def _moment(rng: Random, start: datetime, end: datetime) -> datetime:
@@ -120,6 +125,21 @@ def _customer_changes(
         row["lands_on"] = (row["changed_at"] + timedelta(days=rng.random() < 0.1)).date()
     rng.shuffle(changes)
     return changes, lifetimes
+
+
+def _carriers(settings: GeneratorSettings) -> list[Row]:
+    # A separate random stream, so adding this source left the other files unchanged.
+    rng = Random(f"{settings.seed}:carriers")
+    return [
+        {
+            "carrier_id": f"R{number:03d}",
+            "name": name,
+            "home_city": rng.choice(CITIES),
+            "service_level": rng.choice(sorted(SERVICE_DAYS)),
+            "active": rng.random() < 0.8,
+        }
+        for number, name in enumerate(CARRIERS, start=1)
+    ]
 
 
 def _customer_cities(changes: list[Row], shipments: list[Row]) -> dict[str, int]:

@@ -1,6 +1,6 @@
 # Freight Lakehouse: design
 
-Status: milestones 1 to 3 are built, up to the gold layer. The `carriers` source is still to come.
+Status: milestones 1 to 4 are built. The final README pass is still to come.
 
 ## 1. What this project shows
 
@@ -104,6 +104,8 @@ freight-lakehouse/
 │   ├── freight.pipeline.yml
 │   ├── freight.job.yml
 │   └── storage.yml                # Schemas and landing volume
+├── scripts/
+│   └── check_late_arrivals.sh
 ├── src/freight/
 │   ├── config/
 │   │   ├── loader.py              # Reads and validates source configs
@@ -134,6 +136,7 @@ Keeping `transforms/` free of pipeline imports means the logic can be tested wit
 |---|---|---|
 | Unit | XML flattening, validation rules, as-of join, config validation, generator repeatability | Every push, in GitHub Actions |
 | Reconciliation | Row counts and defects against the answer key | After each pipeline run, on Databricks |
+| Late arrivals | Older files loaded in a second run give the same silver and gold tables | `scripts/check_late_arrivals.sh`, on a temporary `replay` target |
 | Rerun | A second run with no new files changes no silver or gold row counts | By hand, before each release |
 
 Unit test cases to include: a shipment with no packages, a single stop, a missing optional field, a corrected manifest, a customer change exactly at booking time, and a deleted customer.
@@ -177,7 +180,7 @@ Local and CI tests use PySpark 4, which needs Java 17 or later and has built-in 
 | 1 | Repo skeleton, CI, generator, platform checks | CI passes, and the same seed gives identical files |
 | 2 | Bronze and silver, including quarantine | Reconciliation matches the answer key |
 | 3 | Customer history and gold | As-of join tests pass, and gold totals match silver |
-| 4 | `carriers` added through config | The change touches only config, schema, generator and test files |
+| 4 | `carriers` added through config | The change touches only config, schema, generator, tests and expected row counts |
 | 5 | README with diagram, results and lessons | A new reader can run it from the instructions alone |
 
 Publish to GitHub after milestone 2, when there is something real to show.

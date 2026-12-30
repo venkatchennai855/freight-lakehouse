@@ -1,0 +1,7 @@
+name: carriers
+format: csv
+path: carriers/
+reader_options:
+  header: true
+schema_file: carriers.ddl
+target: carriers_raw

@@ -15,6 +15,7 @@ def expected_counts(key: dict[str, Any]) -> dict[str, int]:
         "bronze shipments": shipments["rows_written"],
         "bronze tracking_events": events["rows_written"],
         "bronze customers": customers["rows_written"],
+        "bronze carriers": key["carriers"]["rows_written"],
         "shipments": shipments["valid_unique"],
         "shipment_stops": shipments["current_stops"],
         "shipment_packages": shipments["current_packages"],
@@ -60,7 +61,7 @@ def actual_counts(spark: Any, bronze: str, silver: str, gold: str) -> dict[str, 
             f"SELECT coalesce(sum(size(shipments.shipment)), 0) FROM {bronze}.shipments_raw"
         ).first()[0]
     }
-    for source in ("tracking_events", "customers"):
+    for source in ("tracking_events", "customers", "carriers"):
         counts[f"bronze {source}"] = spark.table(f"{bronze}.{source}_raw").count()
     for table in (
         "shipments",

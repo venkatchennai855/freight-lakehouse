@@ -49,3 +49,11 @@ def test_rules_catch_exactly_the_planted_defects(landed):
     for source, rows in checked.items():
         found = rows.select(F.explode("failed_rules").alias("rule")).groupBy("rule").count()
         assert {row["rule"]: row["count"] for row in found.collect()} == key[source]["quarantined"]
+
+
+def test_csv_source_keeps_quoted_names_and_types(landed):
+    frames, key = landed
+    rows = frames["carriers"].collect()
+    assert len(rows) == key["carriers"]["rows_written"]
+    assert "Fraser, Lee & Co" in {row["name"] for row in rows}
+    assert all(isinstance(row["active"], bool) for row in rows)

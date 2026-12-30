@@ -14,6 +14,11 @@ targets:
   dev:
     mode: development
     default: true
+  # A throwaway copy for scripts/check_late_arrivals.sh.
+  replay:
+    mode: development
+    presets:
+      name_prefix: replay_${workspace.current_user.short_name}_
   prod:
     mode: production
     workspace:

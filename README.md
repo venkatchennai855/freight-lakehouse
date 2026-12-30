@@ -2,7 +2,7 @@
 
 A metadata-driven Lakehouse pipeline for Databricks, built on synthetic data for a fictional freight company.
 
-**Status: milestone 3 of 5.** Every layer from raw files to the gold star schema runs on Databricks and matches the generator's answer key. Next, a new source gets added through config alone. See the [design](docs/design.md) for the full plan.
+**Status: milestone 4 of 5.** Every layer from raw files to the gold star schema runs on Databricks and matches the generator's answer key. A final documentation pass comes next. See the [design](docs/design.md) for the full plan.
 
 ## Results so far
 
@@ -21,9 +21,20 @@ From a run on the default synthetic data (seed 42):
 | Shipments delivered / on time | 427 / 318 | 427 / 318 |
 | Shipments booked before the customer's first version | 30 | 30 |
 
-Running the job again with no new files left the contents of all 15 tables unchanged.
+Running the job again with no new files left the contents of the tables unchanged.
 
 **Why customer history matters:** each shipment links to the customer details that applied when it was booked. Using the customers' latest details instead would put 38 of the 479 shipments in the wrong customer city. The answer key holds the expected number of shipments per customer city, so the job would fail on that mistake.
+
+**Files can arrive in any order.** A second check holds back eight files from the middle of the period and loads them in a later run. They include customer changes older than ones already loaded, and original manifests whose corrections came first. Every silver and gold table ended up identical to loading everything at once.
+
+## Add a source
+
+`carriers`, a CSV source, was added without changing any ingestion code. It took:
+
+- [a config file](src/freight/config/sources/carriers.yml) naming the format, folder, reader options and target table
+- [a schema](src/freight/config/schemas/carriers.ddl)
+
+The generator, tests and expected row counts were extended to cover it. A new source lands in bronze only. Silver and gold logic is written in Python, on purpose.
 
 ## Gold tables
 
@@ -77,6 +88,13 @@ Then run the pipeline and the reconciliation check. The job fails if any count d
 
 ```bash
 databricks bundle run freight_refresh --target dev --profile <personal-profile>
+```
+
+To repeat the late-arrival check, use the separate `replay` target, which leaves dev alone. Run it with the project's Python environment active, then remove the copy:
+
+```bash
+scripts/check_late_arrivals.sh <personal-profile>
+databricks bundle destroy --target replay --profile <personal-profile>
 ```
 
 Use one generated data set per deployment. Loading a second one adds to the first, so the counts would no longer match a single answer key.

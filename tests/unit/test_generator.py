@@ -1,5 +1,6 @@
 """Check the answer key by recounting the written files independently."""
 
+import csv
 import json
 import subprocess
 import sys
@@ -123,6 +124,15 @@ def test_customer_counts_match_files(output):
     assert key["history_versions"] == versions
     assert key["current"] == current
     assert key["deleted"] == len(by_customer) - current
+
+
+def test_carrier_count_matches_file(output):
+    [file] = (output / "landing" / "carriers").glob("*.csv")
+    with file.open(encoding="utf-8", newline="") as lines:
+        rows = list(csv.DictReader(lines))
+    assert answer_key(output)["carriers"]["rows_written"] == len(rows)
+    # At least one name needs quoting, so a reader that splits on every comma would fail.
+    assert any("," in row["name"] for row in rows)
 
 
 def test_bookings_fit_customer_history(output):

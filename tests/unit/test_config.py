@@ -30,8 +30,13 @@ def save(config_dir: Path, settings: object, name: str = "orders") -> Path:
 
 def test_project_sources_are_valid():
     sources = load_sources()
-    assert [source.name for source in sources] == ["customers", "shipments", "tracking_events"]
-    assert sources[1].reader_options == {"rowTag": "manifest"}
+    options = {source.name: source.reader_options for source in sources}
+    assert options == {
+        "carriers": {"header": "true"},
+        "customers": {},
+        "shipments": {"rowTag": "manifest"},
+        "tracking_events": {},
+    }
     assert all(source.schema for source in sources)
 
 

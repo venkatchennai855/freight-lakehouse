@@ -97,9 +97,9 @@ Config covers **ingestion only**. Business logic stays in Python, because pushin
 freight-lakehouse/
 ├── README.md                      # Overview, diagram, results, how to run
 ├── LICENSE                        # MIT
-├── databricks.yml                 # Bundle: dev and prod targets
+├── databricks.yml                 # Bundle: dev, replay, qa and prod targets
 ├── pyproject.toml
-├── .github/workflows/ci.yml       # Lint, unit tests and production deployment
+├── .github/workflows/ci.yml       # Lint, unit tests, QA and production deployment
 ├── docs/
 │   ├── design.md
 │   └── images/
@@ -111,7 +111,8 @@ freight-lakehouse/
 │   ├── on_time_delivery.dashboard.yml
 │   └── storage.yml                # Schemas and landing volume
 ├── scripts/
-│   └── check_late_arrivals.sh
+│   ├── check_late_arrivals.sh
+│   └── check_qa.sh            # Rebuilds QA and checks the results
 ├── src/freight/
 │   ├── config/
 │   │   ├── loader.py              # Reads and validates source configs
@@ -142,12 +143,15 @@ Keeping `transforms/` free of pipeline imports means the logic can be tested wit
 |---|---|---|
 | Unit | XML flattening, validation rules, as-of join, config validation, generator repeatability, every dashboard query | Every push, in GitHub Actions |
 | Reconciliation | Row counts and defects against the answer key | After each pipeline run, on Databricks |
+| QA | A clean deployment, a full pipeline run and reconciliation | Every push to `main`, before production can be approved |
 | Late arrivals | Older files loaded in a second run give the same silver and gold tables | `scripts/check_late_arrivals.sh`, on a temporary `replay` target |
 | Rerun | A second run with no new files changes no silver or gold row counts | By hand, before each release |
 
 Unit test cases to include: a shipment with no packages, a single stop, a missing optional field, a corrected manifest, a customer change exactly at booking time, and a deleted customer.
 
-Auto Loader and Auto CDC only run on Databricks here, so reconciliation covers them, not unit tests.
+Auto Loader and Auto CDC only run on Databricks here, so reconciliation covers them, not unit tests. QA runs it before each production deployment.
+
+QA is deleted and rebuilt every time. Auto Loader skips files it has already read, so new code would otherwise not be tested on the full data. The cost is that QA doesn't test upgrading tables that already hold data.
 
 ## 8. Platform limits that shaped this
 
@@ -156,7 +160,8 @@ The target is [Databricks Free Edition](https://docs.databricks.com/aws/en/getti
 | Limit | Effect on the design |
 |---|---|
 | Serverless only | No cluster configuration |
-| One active pipeline per type | One pipeline for all layers; dev and prod runs can't overlap |
+| One active pipeline per type | One pipeline for all layers; dev, QA and prod runs can't overlap |
+| One workspace | `dev`, `qa` and `prod` are kept apart by schema names and permissions, not by workspace |
 | Five concurrent job tasks | The job stays small |
 | Restricted outbound internet | Data is generated and landed as files, with no live API calls |
 | Daily compute quota | Small default data size, triggered runs, no continuous mode |
@@ -173,7 +178,8 @@ Local and CI tests use PySpark 4, which needs Java 17 or later and has built-in 
 ## 9. Security
 
 - The bundle uses a dedicated profile for the personal workspace, and every documented command names it.
-- Production deployments use a service principal that is not an admin. Its secret is a GitHub environment secret, and each deployment needs approval.
+- QA and production deployments use separate service principals. Neither is an admin, and the QA one has no access to production tables.
+- Their secrets are GitHub environment secrets, and each production deployment needs approval.
 - No tokens, workspace URLs or personal email addresses are committed.
 - `.databricks/`, `.env` and generated data are ignored by Git.
 

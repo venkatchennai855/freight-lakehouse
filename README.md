@@ -143,13 +143,31 @@ To repeat the late-arrival check, run `scripts/check_late_arrivals.sh $PROFILE`.
 
 ## CI/CD
 
-[One GitHub Actions workflow](.github/workflows/ci.yml) covers both:
+[One GitHub Actions workflow](.github/workflows/ci.yml) tests each change and promotes it from QA to production:
 
-1. Every push to `main` and every pull request runs lint and all tests on Python 3.11, 3.12 and 3.13.
-2. When the tests pass on `main`, a production deployment waits for approval.
-3. Once approved, the workflow validates and deploys the bundle to the `prod` target, signed in as a service principal that is not an admin.
+```mermaid
+flowchart LR
+    P[Pull request] --> T[Lint and tests]
+    T -->|merged to main| Q[QA<br/>rebuild, run, reconcile]
+    Q -->|passed| A{Approval}
+    A --> D[Production<br/>deploy]
+```
 
-The credentials are GitHub environment secrets that only an approved deployment from `main` can read. A deployment that would delete data stops instead of continuing.
+| Stage | Target | What happens |
+|---|---|---|
+| Development | `dev` | Each developer deploys their own copy by hand |
+| Test | None | Every push to `main` and every pull request runs lint and all tests on Python 3.11, 3.12 and 3.13 |
+| QA | `qa` | Every push to `main` rebuilds QA from scratch, loads the sample data, runs the pipeline and compares the results with the answer key |
+| Production | `prod` | The same commit is deployed, but only after QA passes and the deployment is approved |
+
+- **QA covers what local tests can't.** Auto Loader and Auto CDC only run on Databricks here, so a change could pass every test and still break the pipeline.
+- **QA starts empty.** Auto Loader skips files it has already read, so leftover tables would hide mistakes in new code.
+- **Each environment has its own service principal.** Neither is an admin, and the one for QA has no access to production tables. Their credentials are GitHub environment secrets that only jobs running from `main` can read.
+- **Production data is protected.** A deployment that would delete it stops instead of continuing.
+
+All targets share one workspace, because Free Edition provides only one. They are kept apart by schema names and permissions. A company would normally use separate workspaces.
+
+To run the QA check by hand, generate the data and run `scripts/check_qa.sh data $PROFILE`. It deletes and rebuilds the `qa` target.
 
 ## Add a source
 

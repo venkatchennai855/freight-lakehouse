@@ -23,6 +23,13 @@ targets:
     mode: development
     presets:
       name_prefix: replay_${workspace.current_user.short_name}_
+  # Rebuilt from scratch on every merge by scripts/check_qa.sh. Production waits for it to pass.
+  qa:
+    mode: production
+    presets:
+      name_prefix: "[qa] "
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
   prod:
     mode: production
     workspace:

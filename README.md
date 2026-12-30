@@ -1,40 +1,47 @@
 # Freight Lakehouse
 
-A metadata-driven Lakehouse pipeline for Databricks, built on synthetic data for a fictional freight company.
+[![CI](https://github.com/venkatchennai855/freight-lakehouse/actions/workflows/ci.yml/badge.svg)](https://github.com/venkatchennai855/freight-lakehouse/actions/workflows/ci.yml)
 
-**Status: milestone 4 of 5.** Every layer from raw files to the gold star schema runs on Databricks and matches the generator's answer key. A final documentation pass comes next. See the [design](docs/design.md) for the full plan.
+A Databricks pipeline that turns nested XML, JSON and CSV files from a fictional freight company into a tested star schema. All data is synthetic.
 
-## Results so far
+- **Sources are config.** Each one is a short YAML file and a schema. Adding `carriers` took no new ingestion code.
+- **Bad rows are kept, with reasons.** Every planted defect ends up in a quarantine table that names the rules it broke.
+- **History is correct.** Each shipment links to the customer details that applied when it was booked.
+- **Results are checked, not assumed.** The data generator writes an answer key, and the job fails if any count differs from it.
 
-From a run on the default synthetic data (seed 42):
+```mermaid
+flowchart LR
+    G[Data generator] --> V[(Landing volume)]
+    G --> K[Answer key]
+    C[Source configs] --> B
+    V --> B[Bronze<br/>raw, append-only]
+    B --> S[Silver<br/>latest valid rows,<br/>customer history]
+    B --> Q[Quarantine<br/>failed rows and reasons]
+    S --> D[Gold<br/>star schema]
+    D --> R{Reconcile}
+    S --> R
+    Q --> R
+    K --> R
+```
+
+One Lakeflow Spark Declarative Pipeline builds every layer on serverless compute, using Auto Loader and Auto CDC. A Lakeflow Job runs it, then reconciles the results. The [design](docs/design.md) explains the decisions.
+
+## Results
+
+From a run on Databricks with the default data (seed 42):
 
 | Check | Expected | Found |
 |---|---|---|
 | Shipment rows received, from nested XML | 534 | 534 |
 | Current valid shipments | 479 | 479 |
 | Stops / packages | 1,426 / 1,161 | 1,426 / 1,161 |
-| Shipments quarantined | 21 | 21 |
-| Tracking events received | 1,908 | 1,908 |
-| Unique valid tracking events | 1,816 | 1,816 |
-| Tracking events quarantined | 36 | 36 |
+| Tracking events received / unique and valid | 1,908 / 1,816 | 1,908 / 1,816 |
+| Rows quarantined: shipments / tracking events | 21 / 36 | 21 / 36 |
 | Customer versions / current customers | 81 / 44 | 81 / 44 |
 | Shipments delivered / on time | 427 / 318 | 427 / 318 |
-| Shipments booked before the customer's first version | 30 | 30 |
 
-Running the job again with no new files left the contents of the tables unchanged.
-
-**Why customer history matters:** each shipment links to the customer details that applied when it was booked. Using the customers' latest details instead would put 38 of the 479 shipments in the wrong customer city. The answer key holds the expected number of shipments per customer city, so the job would fail on that mistake.
-
-**Files can arrive in any order.** A second check holds back eight files from the middle of the period and loads them in a later run. They include customer changes older than ones already loaded, and original manifests whose corrections came first. Every silver and gold table ended up identical to loading everything at once.
-
-## Add a source
-
-`carriers`, a CSV source, was added without changing any ingestion code. It took:
-
-- [a config file](src/freight/config/sources/carriers.yml) naming the format, folder, reader options and target table
-- [a schema](src/freight/config/schemas/carriers.ddl)
-
-The generator, tests and expected row counts were extended to cover it. A new source lands in bronze only. Silver and gold logic is written in Python, on purpose.
+- **Rerunning is safe.** A second run with no new files left the tables unchanged.
+- **Files can arrive in any order.** Holding back eight files and loading them in a later run gave identical silver and gold tables. They included customer changes older than ones already loaded, and shipments whose corrections had arrived first.
 
 ## Gold tables
 
@@ -45,56 +52,97 @@ The generator, tests and expected row counts were extended to cover it. A new so
 | `dim_date` | Calendar date |
 | `daily_lane_performance` | Booking date, origin, destination and service level |
 
-## Generate the data
+## Where to look
 
-Requires Python 3.11 or later.
+| Path | What it holds |
+|---|---|
+| [`src/freight/config`](src/freight/config) | Source configs, schemas and the loader that validates them |
+| [`src/freight/pipeline`](src/freight/pipeline) | Thin table definitions for bronze, silver and gold |
+| [`src/freight/transforms`](src/freight/transforms) | The logic, as plain functions that run without Databricks |
+| [`src/freight/generator`](src/freight/generator) | Synthetic data and the answer key |
+| [`src/freight/reconcile.py`](src/freight/reconcile.py) | The check that runs after every pipeline run |
+
+## Run it locally
+
+You need Python 3.11 or later, and Java 17 or later for the Spark tests. Set `JAVA_HOME`, or unpack a JDK 17 into `.tools/`, which Git ignores.
 
 ```bash
-pip install -e ".[dev]"
+git clone https://github.com/venkatchennai855/freight-lakehouse.git
+cd freight-lakehouse
+python -m venv .venv
+source .venv/bin/activate    # Windows, in Git Bash: source .venv/Scripts/activate
+python -m pip install -e ".[dev]"
+python -m pytest
+```
+
+Then generate the data:
+
+```bash
 python -m freight.generator --out data --seed 42
 ```
 
-This writes source files to `data/landing/` and an answer key to `data/answer_key.json`. The same seed and sizes always produce identical files. The answer key records how many rows are valid, duplicated or defective, so pipeline results can be checked exactly.
-
-## Run the checks
-
-The Spark tests need Java 17 or later. Set `JAVA_HOME`, or unpack a JDK 17 into `.tools/`, which Git ignores.
-
-```bash
-ruff check .
-ruff format --check .
-pytest
-```
+This writes source files to `data/landing/` and the answer key to `data/answer_key.json`. The same seed always produces identical files.
 
 ## Run it on Databricks
 
-Always name the profile, so a default profile is never used by accident.
+You need the [Databricks CLI](https://docs.databricks.com/aws/en/dev-tools/cli/install) and a workspace with Unity Catalog and serverless compute. Free Edition is enough. On Windows, use Git Bash.
 
-```bash
-databricks bundle validate --strict --target dev --profile <personal-profile>
-databricks bundle deploy --target dev --profile <personal-profile>
-databricks bundle summary --target dev --profile <personal-profile>
-```
+1. Sign in and choose a name for the profile. Every command below names it, so a default profile is never used by accident.
 
-The summary shows the name of the bronze schema. Upload the generated files and the answer key to its `landing` volume:
+   ```bash
+   PROFILE=freight
+   databricks auth login --host <workspace-url> --profile $PROFILE
+   ```
 
-```bash
-VOLUME=dbfs:/Volumes/workspace/<bronze-schema>/landing
-databricks fs cp data/landing "$VOLUME" --recursive --profile <personal-profile>
-databricks fs cp data/answer_key.json "$VOLUME/answer_key.json" --profile <personal-profile>
-```
+2. Deploy. This creates three schemas, a volume, the pipeline and the job in the `workspace` catalog. To use another catalog, add `--var catalog=<name>` to every `bundle` command.
 
-Then run the pipeline and the reconciliation check. The job fails if any count differs from the answer key.
+   ```bash
+   databricks bundle deploy --target dev --profile $PROFILE
+   databricks bundle summary --target dev --profile $PROFILE
+   ```
 
-```bash
-databricks bundle run freight_refresh --target dev --profile <personal-profile>
-```
+3. Copy the bronze schema name from the summary, and upload the data.
 
-To repeat the late-arrival check, use the separate `replay` target, which leaves dev alone. Run it with the project's Python environment active, then remove the copy:
+   ```bash
+   VOLUME=dbfs:/Volumes/workspace/<bronze-schema>/landing
+   databricks fs cp data/landing $VOLUME --recursive --profile $PROFILE
+   databricks fs cp data/answer_key.json $VOLUME/answer_key.json --profile $PROFILE
+   ```
 
-```bash
-scripts/check_late_arrivals.sh <personal-profile>
-databricks bundle destroy --target replay --profile <personal-profile>
-```
+4. Run the pipeline and the reconciliation check. It takes a few minutes.
 
-Use one generated data set per deployment. Loading a second one adds to the first, so the counts would no longer match a single answer key.
+   ```bash
+   databricks bundle run freight_refresh --target dev --profile $PROFILE
+   ```
+
+   The output lists every check and ends with `Reconciliation passed.`
+
+5. Remove everything when you're done, including the tables and uploaded files.
+
+   ```bash
+   databricks bundle destroy --target dev --profile $PROFILE
+   ```
+
+Load only one generated data set per deployment. A second one adds to the first, so the counts would no longer match a single answer key.
+
+To repeat the late-arrival check, run `scripts/check_late_arrivals.sh $PROFILE`. It uses a separate `replay` target, which you can remove with the same `destroy` command and `--target replay`.
+
+## Add a source
+
+Add a [config file](src/freight/config/sources/carriers.yml) and a [schema](src/freight/config/schemas/carriers.ddl), then deploy. The new source lands in bronze. Silver and gold logic is written in Python on purpose, because business rules in YAML are harder to read and test.
+
+## Lessons learned
+
+- **Matching totals can hide wrong answers.** Joining shipments to the latest customer details gives the right number of rows, but puts 38 of 479 shipments in the wrong customer city. The answer key now includes shipments per customer city, so that mistake fails the job.
+- **Order by when things happened, not when they arrived.** Shipments and customer history are ordered by the source's own timestamps, which is why late files need no special handling.
+- **Derive child rows from the current parent.** Corrected shipments can drop a package. Building the stop and package tables from the current shipment means no old rows are left behind.
+- **Missing values slip past simple rules.** In SQL, `weight > 0` is neither true nor false when the weight is missing. Every rule here treats an unknown result as a failure.
+- **Know what local tests can't prove.** Auto Loader and Auto CDC only run on Databricks here, so the job checks them against the answer key after every run.
+
+## Limits
+
+This is a personal project on small synthetic data, so it says nothing about performance at scale. Deployment is a manual command, and CI runs only lint and tests.
+
+## License
+
+[MIT](LICENSE)

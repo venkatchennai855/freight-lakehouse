@@ -1,6 +1,6 @@
 # Freight Lakehouse: design
 
-Status: milestones 1 to 4 are built. The final README pass is still to come.
+Status: version 1 is complete.
 
 ## 1. What this project shows
 

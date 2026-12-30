@@ -180,7 +180,7 @@ Local and CI tests use PySpark 4, which needs Java 17 or later and has built-in 
 - The bundle uses a dedicated profile for the personal workspace, and every documented command names it.
 - QA and production deployments use separate service principals. Neither is an admin, and the QA one has no access to production tables.
 - Their secrets are GitHub environment secrets, and each production deployment needs approval.
-- No tokens, workspace URLs or personal email addresses are committed.
+- No tokens, workspace URLs or personal email addresses are committed. The address for failure alerts is a GitHub environment secret, and a production deployment stops if it is missing.
 - `.databricks/`, `.env` and generated data are ignored by Git.
 
 ## 10. Milestones

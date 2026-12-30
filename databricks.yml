@@ -12,6 +12,9 @@ variables:
     description: SQL warehouse that runs the dashboard. The default is the one in Free Edition.
     lookup:
       warehouse: Serverless Starter Warehouse
+  alert_email:
+    description: Address told when a production job run fails. GitHub Actions sets it from a secret.
+    default: ""
 
 # No workspace host is set here. Pass --profile on every command.
 targets:
@@ -34,3 +37,9 @@ targets:
     mode: production
     workspace:
       root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+    resources:
+      jobs:
+        freight_refresh:
+          email_notifications:
+            on_failure:
+              - ${var.alert_email}

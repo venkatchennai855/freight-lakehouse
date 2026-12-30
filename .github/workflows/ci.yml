@@ -82,9 +82,11 @@ jobs:
       # Without --auto-approve, a change that would delete data stops the deployment.
       - name: Validate and deploy
         run: |
+          : "${BUNDLE_VAR_alert_email:?Set the ALERT_EMAIL secret in the production environment}"
           databricks bundle validate --strict --target prod
           databricks bundle deploy --target prod
         env:
+          BUNDLE_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
           DATABRICKS_AUTH_TYPE: oauth-m2m
           DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
           DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}

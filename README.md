@@ -19,7 +19,7 @@ A Databricks pipeline that turns nested XML, JSON and CSV files from a fictional
 | Transformation | Lakeflow Spark Declarative Pipelines, PySpark and Spark SQL |
 | Change data capture | Auto CDC, Type 1 and Type 2 |
 | Data quality | Pipeline expectations, quarantine tables and a reconciliation check |
-| Orchestration | Lakeflow Jobs |
+| Orchestration | Lakeflow Jobs, with an email alert when a production run fails |
 | Dashboard | Databricks AI/BI, on a serverless SQL warehouse |
 | Infrastructure as code | Declarative Automation Bundles and the Databricks CLI |
 | CI/CD | GitHub Actions, with an approval gate and a service principal per environment |
@@ -63,6 +63,7 @@ One pipeline builds every layer, using the medallion pattern. A job runs it, the
 | **Late and out-of-order data** | Changes are ordered by timestamps from the source, not by arrival. A late file lands in the right place in history |
 | **Point-in-time joins** | Each shipment links to the customer version that applied [when it was booked](src/freight/transforms/gold.py). Shipments with no matching version are kept and flagged |
 | **Fault tolerance** | Streaming tables continue from their last checkpoint after a failure. Databricks retries pipeline runs started by the job when the error is recoverable. Bad rows go to quarantine instead of stopping the run |
+| **Alerting** | A failed or timed-out production run sends an email. A count that doesn't match the answer key fails the run, so wrong results raise an alert too |
 | **Recovery** | Bronze keeps the raw rows and the landing volume keeps the files, so every table can be rebuilt. QA does a full rebuild on every push to `main` |
 | **Schema evolution** | Schemas are explicit, and change only through a reviewed edit to a [schema file](src/freight/config/schemas). Until then, a new field or a value of the wrong type is kept in `_rescued_data`, so nothing is lost and the run continues |
 | **Data quality** | [Named rules](src/freight/transforms/quality.py) are recorded as pipeline metrics and stored with each failed row. A missing value counts as a failure, not a pass |
@@ -231,7 +232,7 @@ Add a [config file](src/freight/config/sources/carriers.yml) and a [schema](src/
 
 This is a personal project on small synthetic data, so it says nothing about performance at scale. Deploying to production does not load data or run the pipeline.
 
-- **No schedule or alerts.** The job runs on demand, and nobody is notified when it fails.
+- **No schedule.** The job runs on demand.
 - **Schema changes need a person.** Nothing reports new values in `_rescued_data` yet, so someone has to look for them.
 - **Quarantine isn't deduplicated.** The same bad row sent again in a new file is recorded again.
 

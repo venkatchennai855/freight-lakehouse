@@ -97,7 +97,7 @@ freight-lakehouse/
 ├── LICENSE                        # MIT
 ├── databricks.yml                 # Bundle: dev and prod targets
 ├── pyproject.toml
-├── .github/workflows/ci.yml       # Lint and unit tests
+├── .github/workflows/ci.yml       # Lint, unit tests and production deployment
 ├── docs/
 │   └── design.md
 ├── resources/
@@ -162,14 +162,12 @@ Local and CI tests use PySpark 4, which needs Java 17 or later and has built-in 
 
 - Auto Loader reads nested XML from a volume, using an explicit schema.
 - One pipeline publishes to separate bronze, silver and gold schemas.
-
-### Still to confirm
-
-- Which sign-in methods work for automated deployment. Until that's known, CI runs tests only and deployment is a manual command.
+- A service principal can deploy from GitHub Actions with a client ID and secret. Sign-in without a stored secret would be better, but setting it up needs account-level access, which Free Edition doesn't offer.
 
 ## 9. Security
 
 - The bundle uses a dedicated profile for the personal workspace, and every documented command names it.
+- Production deployments use a service principal that is not an admin. Its secret is a GitHub environment secret, and each deployment needs approval.
 - No tokens, workspace URLs or personal email addresses are committed.
 - `.databricks/`, `.env` and generated data are ignored by Git.
 

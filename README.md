@@ -127,6 +127,16 @@ Load only one generated data set per deployment. A second one adds to the first,
 
 To repeat the late-arrival check, run `scripts/check_late_arrivals.sh $PROFILE`. It uses a separate `replay` target, which you can remove with the same `destroy` command and `--target replay`.
 
+## CI/CD
+
+[One GitHub Actions workflow](.github/workflows/ci.yml) covers both:
+
+1. Every push to `main` and every pull request runs lint and all tests on Python 3.11, 3.12 and 3.13.
+2. When the tests pass on `main`, a production deployment waits for approval.
+3. Once approved, the workflow validates and deploys the bundle to the `prod` target, signed in as a service principal that is not an admin.
+
+The credentials are GitHub environment secrets that only an approved deployment from `main` can read. A deployment that would delete data stops instead of continuing.
+
 ## Add a source
 
 Add a [config file](src/freight/config/sources/carriers.yml) and a [schema](src/freight/config/schemas/carriers.ddl), then deploy. The new source lands in bronze. Silver and gold logic is written in Python on purpose, because business rules in YAML are harder to read and test.
@@ -141,7 +151,7 @@ Add a [config file](src/freight/config/sources/carriers.yml) and a [schema](src/
 
 ## Limits
 
-This is a personal project on small synthetic data, so it says nothing about performance at scale. Deployment is a manual command, and CI runs only lint and tests.
+This is a personal project on small synthetic data, so it says nothing about performance at scale. Deploying to production does not load data or run the pipeline.
 
 ## License
 

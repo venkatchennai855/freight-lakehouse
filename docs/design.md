@@ -1,6 +1,6 @@
 # Freight Lakehouse: design
 
-Status: version 1 is complete.
+Status: version 1 is complete. The on-time delivery dashboard was added after it.
 
 ## 1. What this project shows
 
@@ -89,6 +89,8 @@ Config covers **ingestion only**. Business logic stays in Python, because pushin
 
 **Rules produce reasons, not just drops.** Each validation adds a list of failed rules to the row. Valid rows continue and the rest go to quarantine. Pipeline expectations record the same rules as metrics.
 
+**The dashboard shows overdue shipments next to the on-time rate.** The rate covers delivered shipments, so a shipment that never arrives would not lower it. "Overdue" is measured against the latest delivery in the data, not today's date, because the data covers a fixed period.
+
 ## 6. Repo structure
 
 ```text
@@ -100,9 +102,12 @@ freight-lakehouse/
 ├── .github/workflows/ci.yml       # Lint, unit tests and production deployment
 ├── docs/
 │   └── design.md
+├── dashboards/
+│   └── on_time_delivery.lvdash.json
 ├── resources/
 │   ├── freight.pipeline.yml
 │   ├── freight.job.yml
+│   ├── on_time_delivery.dashboard.yml
 │   └── storage.yml                # Schemas and landing volume
 ├── scripts/
 │   └── check_late_arrivals.sh
@@ -134,7 +139,7 @@ Keeping `transforms/` free of pipeline imports means the logic can be tested wit
 
 | Level | Covers | Runs |
 |---|---|---|
-| Unit | XML flattening, validation rules, as-of join, config validation, generator repeatability | Every push, in GitHub Actions |
+| Unit | XML flattening, validation rules, as-of join, config validation, generator repeatability, every dashboard query | Every push, in GitHub Actions |
 | Reconciliation | Row counts and defects against the answer key | After each pipeline run, on Databricks |
 | Late arrivals | Older files loaded in a second run give the same silver and gold tables | `scripts/check_late_arrivals.sh`, on a temporary `replay` target |
 | Rerun | A second run with no new files changes no silver or gold row counts | By hand, before each release |
@@ -185,4 +190,4 @@ Publish to GitHub after milestone 2, when there is something real to show.
 
 ## 11. Out of scope for version 1
 
-Streaming from Kafka, dashboards, a serving app, machine learning and row-level security. A dashboard is the most useful next step after version 1.
+Streaming from Kafka, dashboards, a serving app, machine learning and row-level security. A dashboard has since been added.

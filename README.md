@@ -52,6 +52,17 @@ From a run on Databricks with the default data (seed 42):
 | `dim_date` | Calendar date |
 | `daily_lane_performance` | Booking date, origin, destination and service level |
 
+## Dashboard
+
+[An AI/BI dashboard](dashboards/on_time_delivery.lvdash.json) reads the gold tables and deploys with the rest of the bundle. It shows two on-time rates, because the usual one hides a problem:
+
+| On-time rate | Result |
+|---|---|
+| Delivered shipments only | 74.5% (318 of 427) |
+| Counting overdue shipments as missed | 66.4% (318 of 479) |
+
+All 52 undelivered shipments were already past their promised time, as of the latest delivery in the data. The first rate leaves them out.
+
 ## Where to look
 
 | Path | What it holds |
@@ -59,6 +70,7 @@ From a run on Databricks with the default data (seed 42):
 | [`src/freight/config`](src/freight/config) | Source configs, schemas and the loader that validates them |
 | [`src/freight/pipeline`](src/freight/pipeline) | Thin table definitions for bronze, silver and gold |
 | [`src/freight/transforms`](src/freight/transforms) | The logic, as plain functions that run without Databricks |
+| [`dashboards`](dashboards) | The on-time delivery dashboard. Tests run each of its queries locally |
 | [`src/freight/generator`](src/freight/generator) | Synthetic data and the answer key |
 | [`src/freight/reconcile.py`](src/freight/reconcile.py) | The check that runs after every pipeline run |
 
@@ -94,7 +106,7 @@ You need the [Databricks CLI](https://docs.databricks.com/aws/en/dev-tools/cli/i
    databricks auth login --host <workspace-url> --profile $PROFILE
    ```
 
-2. Deploy. This creates three schemas, a volume, the pipeline and the job in the `workspace` catalog. To use another catalog, add `--var catalog=<name>` to every `bundle` command.
+2. Deploy. This creates three schemas and a volume in the `workspace` catalog, plus the pipeline, job and dashboard. To use another catalog, add `--var catalog=<name>` to every `bundle` command. The dashboard uses Free Edition's `Serverless Starter Warehouse`. If yours has another name, also add `--var warehouse_id=<id>`.
 
    ```bash
    databricks bundle deploy --target dev --profile $PROFILE
@@ -115,7 +127,7 @@ You need the [Databricks CLI](https://docs.databricks.com/aws/en/dev-tools/cli/i
    databricks bundle run freight_refresh --target dev --profile $PROFILE
    ```
 
-   The output lists every check and ends with `Reconciliation passed.`
+   The output lists every check and ends with `Reconciliation passed.` The dashboard link is in the bundle summary.
 
 5. Remove everything when you're done, including the tables and uploaded files.
 

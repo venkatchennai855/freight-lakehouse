@@ -8,6 +8,10 @@ variables:
   catalog:
     description: Unity Catalog catalog that holds the project schemas
     default: workspace
+  warehouse_id:
+    description: SQL warehouse that runs the dashboard. The default is the one in Free Edition.
+    lookup:
+      warehouse: Serverless Starter Warehouse
 
 # No workspace host is set here. Pass --profile on every command.
 targets:

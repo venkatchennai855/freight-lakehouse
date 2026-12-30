@@ -1,0 +1,9 @@
+resources:
+  dashboards:
+    on_time_delivery:
+      display_name: Freight on-time delivery
+      file_path: ../dashboards/on_time_delivery.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      # Queries name tables only, so each target reads its own gold schema.
+      dataset_catalog: ${var.catalog}
+      dataset_schema: ${resources.schemas.gold.name}

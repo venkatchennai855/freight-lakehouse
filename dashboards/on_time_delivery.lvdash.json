@@ -1,0 +1,867 @@
+{
+  "datasets": [
+    {
+      "name": "shipments",
+      "displayName": "Shipments",
+      "queryLines": [
+        "WITH shipments AS (\n",
+        "  SELECT *, max(delivered_at) OVER () AS data_as_of\n",
+        "  FROM fact_shipment\n",
+        "),\n",
+        "outcomes AS (\n",
+        "  SELECT *,\n",
+        "    CASE\n",
+        "      WHEN is_on_time THEN 'On time'\n",
+        "      WHEN delivered_at IS NOT NULL THEN 'Late'\n",
+        "      WHEN promised_by < data_as_of THEN 'Overdue'\n",
+        "      ELSE 'On its way'\n",
+        "    END AS outcome,\n",
+        "    timestampdiff(SECOND, promised_by, coalesce(delivered_at, data_as_of)) / 3600 AS hours_past_promise\n",
+        "  FROM shipments\n",
+        ")\n",
+        "SELECT\n",
+        "  outcomes.shipment_id,\n",
+        "  coalesce(customer.name, 'Unknown') AS customer,\n",
+        "  outcomes.service_level,\n",
+        "  outcomes.origin_city,\n",
+        "  outcomes.destination_city,\n",
+        "  outcomes.booked_date,\n",
+        "  outcomes.promised_by,\n",
+        "  outcomes.delivered_at,\n",
+        "  outcomes.outcome,\n",
+        "  outcomes.hours_past_promise,\n",
+        "  CASE\n",
+        "    WHEN outcomes.hours_past_promise <= 2 THEN 'Up to 2 h'\n",
+        "    WHEN outcomes.hours_past_promise <= 4 THEN '2 to 4 h'\n",
+        "    WHEN outcomes.hours_past_promise <= 8 THEN '4 to 8 h'\n",
+        "    WHEN outcomes.hours_past_promise <= 16 THEN '8 to 16 h'\n",
+        "    ELSE 'Over 16 h'\n",
+        "  END AS delay\n",
+        "FROM outcomes\n",
+        "LEFT JOIN dim_customer AS customer USING (customer_key)\n",
+        "ORDER BY outcomes.hours_past_promise DESC\n"
+      ],
+      "columns": [
+        {
+          "displayName": "Shipments",
+          "description": "All shipments",
+          "expression": "count(`shipment_id`)"
+        },
+        {
+          "displayName": "On-time rate",
+          "description": "On-time deliveries as a share of all deliveries",
+          "expression": "try_divide(count_if(`outcome` = 'On time'), count(`delivered_at`))"
+        },
+        {
+          "displayName": "Promise kept rate",
+          "description": "On-time deliveries as a share of deliveries and overdue shipments",
+          "expression": "try_divide(count_if(`outcome` = 'On time'), count(`delivered_at`) + count_if(`outcome` = 'Overdue'))"
+        },
+        {
+          "displayName": "Delivered late",
+          "description": "Deliveries after the promised time",
+          "expression": "count_if(`outcome` = 'Late')"
+        },
+        {
+          "displayName": "Overdue shipments",
+          "description": "Not delivered, and past the promised time",
+          "expression": "count_if(`outcome` = 'Overdue')"
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "on-time-delivery",
+      "displayName": "On-time delivery",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## On-time delivery\n",
+                "\n",
+                "Did shipments arrive by the time promised? **Overdue** means not delivered and already past that time, as of the latest delivery in the data. Synthetic data, times in UTC."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter-booked-date",
+            "queries": [
+              {
+                "name": "booked_date_query",
+                "query": {
+                  "datasetName": "shipments",
+                  "fields": [
+                    {
+                      "name": "booked_date",
+                      "expression": "`booked_date`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "booked_date",
+                    "displayName": "Booking date",
+                    "queryName": "booked_date_query"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Booking date"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter-service-level",
+            "queries": [
+              {
+                "name": "service_level_query",
+                "query": {
+                  "datasetName": "shipments",
+                  "fields": [
+                    {
+                      "name": "service_level",
+                      "expression": "`service_level`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "service_level",
+                    "displayName": "Service level",
+                    "queryName": "service_level_query"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Service level"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter-origin",
+            "queries": [
+              {
+                "name": "origin_city_query",
+                "query": {
+                  "datasetName": "shipments",
+                  "fields": [
+                    {
+                      "name": "origin_city",
+                      "expression": "`origin_city`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "origin_city",
+                    "displayName": "Origin city",
+                    "queryName": "origin_city_query"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Origin city"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-on-time",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "shipments",
+                  "fields": [
+                    {
+                      "name": "measure(On-time rate)",
+                      "expression": "MEASURE(`On-time rate`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(On-time rate)",
+                  "displayName": "On-time rate",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "On-time rate",
+                "showDescription": true,
+                "description": "Of shipments delivered so far"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-promise-kept",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "shipments",
+                  "fields": [
+                    {
+                      "name": "measure(Promise kept rate)",
+                      "expression": "MEASURE(`Promise kept rate`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(Promise kept rate)",
+                  "displayName": "On-time rate, counting overdue",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "On-time rate, counting overdue",
+                "showDescription": true,
+                "description": "Overdue shipments count as missed"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 4,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-late",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "shipments",
+                  "fields": [
+                    {
+                      "name": "measure(Delivered late)",
+                      "expression": "MEASURE(`Delivered late`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(Delivered late)",
+                  "displayName": "Delivered late"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Delivered late",
+                "showDescription": true,
+                "description": "After the promised time"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 4,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-overdue",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "shipments",
+                  "fields": [
+                    {
+                      "name": "measure(Overdue shipments)",
+                      "expression": "MEASURE(`Overdue shipments`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(Overdue shipments)",
+                  "displayName": "Overdue"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Overdue",
+                "showDescription": true,
+                "description": "Past the promised time, not delivered"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 4,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "outcome-by-date",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "shipments",
+                  "fields": [
+                    {
+                      "name": "booked_date",
+                      "expression": "`booked_date`"
+                    },
+                    {
+                      "name": "measure(Shipments)",
+                      "expression": "MEASURE(`Shipments`)"
+                    },
+                    {
+                      "name": "outcome",
+                      "expression": "`outcome`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "booked_date",
+                  "displayName": "Booking date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(Shipments)",
+                  "displayName": "Shipments",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "outcome",
+                  "displayName": "Outcome",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "On time",
+                        "Late",
+                        "Overdue",
+                        "On its way"
+                      ]
+                    },
+                    "mappings": [
+                      {
+                        "value": "On time",
+                        "color": "#0072B2"
+                      },
+                      {
+                        "value": "Late",
+                        "color": "#E69F00"
+                      },
+                      {
+                        "value": "Overdue",
+                        "color": "#B5402A"
+                      },
+                      {
+                        "value": "On its way",
+                        "color": "#9AA5B1"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Outcome by booking date",
+                "showDescription": true,
+                "description": "Number of shipments"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 8,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rate-by-service",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "shipments",
+                  "fields": [
+                    {
+                      "name": "service_level",
+                      "expression": "`service_level`"
+                    },
+                    {
+                      "name": "measure(On-time rate)",
+                      "expression": "MEASURE(`On-time rate`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "service_level",
+                  "displayName": "Service level",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "express",
+                        "standard",
+                        "economy"
+                      ]
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(On-time rate)",
+                  "displayName": "On-time rate",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "On-time rate by service level",
+                "showDescription": true,
+                "description": "Delivered shipments only"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 7,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "rate-by-origin",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "shipments",
+                  "fields": [
+                    {
+                      "name": "origin_city",
+                      "expression": "`origin_city`"
+                    },
+                    {
+                      "name": "measure(On-time rate)",
+                      "expression": "MEASURE(`On-time rate`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "measure(On-time rate)",
+                  "displayName": "On-time rate",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "origin_city",
+                  "displayName": "Origin city",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "On-time rate by origin city",
+                "showDescription": true,
+                "description": "Delivered shipments only"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 13,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "delay-size",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "shipments",
+                  "fields": [
+                    {
+                      "name": "delay",
+                      "expression": "`delay`"
+                    },
+                    {
+                      "name": "measure(Delivered late)",
+                      "expression": "MEASURE(`Delivered late`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "filters": [
+                    {
+                      "expression": "`outcome` = 'Late'"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "delay",
+                  "displayName": "Time past the promise",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "Up to 2 h",
+                        "2 to 4 h",
+                        "4 to 8 h",
+                        "8 to 16 h",
+                        "Over 16 h"
+                      ]
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(Delivered late)",
+                  "displayName": "Late deliveries",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "How late were late deliveries?",
+                "showDescription": true,
+                "description": "Number of late deliveries"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 13,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "missed-promises",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "shipments",
+                  "fields": [
+                    {
+                      "name": "shipment_id",
+                      "expression": "`shipment_id`"
+                    },
+                    {
+                      "name": "outcome",
+                      "expression": "`outcome`"
+                    },
+                    {
+                      "name": "hours_past_promise",
+                      "expression": "`hours_past_promise`"
+                    },
+                    {
+                      "name": "service_level",
+                      "expression": "`service_level`"
+                    },
+                    {
+                      "name": "origin_city",
+                      "expression": "`origin_city`"
+                    },
+                    {
+                      "name": "destination_city",
+                      "expression": "`destination_city`"
+                    },
+                    {
+                      "name": "promised_by",
+                      "expression": "`promised_by`"
+                    },
+                    {
+                      "name": "customer",
+                      "expression": "`customer`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "filters": [
+                    {
+                      "expression": "`outcome` IN ('Late', 'Overdue')"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "shipment_id",
+                    "displayName": "Shipment"
+                  },
+                  {
+                    "fieldName": "outcome",
+                    "displayName": "Outcome"
+                  },
+                  {
+                    "fieldName": "hours_past_promise",
+                    "displayName": "Hours past promise",
+                    "format": {
+                      "type": "number-plain",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "service_level",
+                    "displayName": "Service level"
+                  },
+                  {
+                    "fieldName": "origin_city",
+                    "displayName": "Origin"
+                  },
+                  {
+                    "fieldName": "destination_city",
+                    "displayName": "Destination"
+                  },
+                  {
+                    "fieldName": "promised_by",
+                    "displayName": "Promised by"
+                  },
+                  {
+                    "fieldName": "customer",
+                    "displayName": "Customer"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Shipments that missed the promise",
+                "showDescription": true,
+                "description": "Longest past the promise first"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 19,
+            "width": 12,
+            "height": 8
+          }
+        }
+      ]
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#F7F9FA",
+        "dark": "#1F272D"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#11171C"
+      },
+      "widgetBorderColor": {
+        "light": "#FFFFFF",
+        "dark": "#11171C"
+      },
+      "fontColor": {
+        "light": "#11171C",
+        "dark": "#E8ECF0"
+      },
+      "selectionColor": {
+        "light": "#2272B4",
+        "dark": "#8ACAFF"
+      },
+      "visualizationColors": [
+        "#0072B2",
+        "#E69F00",
+        "#009E73",
+        "#CC79A7",
+        "#B5402A"
+      ],
+      "widgetHeaderAlignment": "LEFT"
+    }
+  }
+}

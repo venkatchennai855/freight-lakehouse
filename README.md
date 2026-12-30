@@ -63,6 +63,8 @@ From a run on Databricks with the default data (seed 42):
 
 All 52 undelivered shipments were already past their promised time, as of the latest delivery in the data. The first rate leaves them out.
 
+![Dashboard with two on-time rates, 109 late and 52 overdue shipments, and charts by booking date, service level, origin city and length of delay](docs/images/dashboard.png)
+
 ## Where to look
 
 | Path | What it holds |

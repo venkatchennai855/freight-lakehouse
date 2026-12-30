@@ -101,7 +101,8 @@ freight-lakehouse/
 ├── pyproject.toml
 ├── .github/workflows/ci.yml       # Lint, unit tests and production deployment
 ├── docs/
-│   └── design.md
+│   ├── design.md
+│   └── images/
 ├── dashboards/
 │   └── on_time_delivery.lvdash.json
 ├── resources/

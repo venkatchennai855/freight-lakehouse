@@ -1,6 +1,6 @@
 # Freight Lakehouse
 
-[![CI](https://github.com/venkatchennai855/freight-lakehouse/actions/workflows/ci.yml/badge.svg)](https://github.com/venkatchennai855/freight-lakehouse/actions/workflows/ci.yml)
+[![CI/CD](https://github.com/venkatchennai855/freight-lakehouse/actions/workflows/ci.yml/badge.svg)](https://github.com/venkatchennai855/freight-lakehouse/actions/workflows/ci.yml)
 
 A Databricks pipeline that turns nested XML, JSON and CSV files from a fictional freight company into a tested star schema. All data is synthetic.
 
@@ -8,6 +8,25 @@ A Databricks pipeline that turns nested XML, JSON and CSV files from a fictional
 - **Bad rows are kept, with reasons.** Every planted defect ends up in a quarantine table that names the rules it broke.
 - **History is correct.** Each shipment links to the customer details that applied when it was booked.
 - **Results are checked, not assumed.** The data generator writes an answer key, and the job fails if any count differs from it.
+
+## Tech stack
+
+| Area | Tools |
+|---|---|
+| Platform | Databricks Free Edition, serverless compute only |
+| Storage and governance | Delta Lake tables and a managed volume, in Unity Catalog |
+| Ingestion | Auto Loader, reading nested XML, JSON and CSV |
+| Transformation | Lakeflow Spark Declarative Pipelines, PySpark and Spark SQL |
+| Change data capture | Auto CDC, Type 1 and Type 2 |
+| Data quality | Pipeline expectations, quarantine tables and a reconciliation check |
+| Orchestration | Lakeflow Jobs |
+| Dashboard | Databricks AI/BI, on a serverless SQL warehouse |
+| Infrastructure as code | Declarative Automation Bundles and the Databricks CLI |
+| CI/CD | GitHub Actions, with an approval gate and a service principal per environment |
+| Languages and config | Python 3.11 or later, SQL, YAML and Bash |
+| Local development | PySpark 4 on Java 17, pytest and Ruff |
+
+## Architecture
 
 ```mermaid
 flowchart LR
@@ -18,13 +37,40 @@ flowchart LR
     B --> S[Silver<br/>latest valid rows,<br/>customer history]
     B --> Q[Quarantine<br/>failed rows and reasons]
     S --> D[Gold<br/>star schema]
+    D --> A[Dashboard]
     D --> R{Reconcile}
     S --> R
     Q --> R
     K --> R
 ```
 
-One Lakeflow Spark Declarative Pipeline builds every layer on serverless compute, using Auto Loader and Auto CDC. A Lakeflow Job runs it, then reconciles the results. The [design](docs/design.md) explains the decisions.
+One pipeline builds every layer, using the medallion pattern. A job runs it, then reconciles the results.
+
+| Layer | What it holds | How it is built |
+|---|---|---|
+| **Bronze** | Every row as received, with its source file and load time | Streaming tables, one per source config |
+| **Silver** | Valid, deduplicated rows, full customer history, and quarantined rows with reasons | Streaming tables with Auto CDC, plus materialized views for stops and packages |
+| **Gold** | A star schema and a daily lane summary | Materialized views |
+
+### Design concepts
+
+| Concept | How it works here |
+|---|---|
+| **Metadata-driven ingestion** | [One function](src/freight/pipeline/bronze.py) builds every bronze table from the YAML configs. Mistakes in a config are rejected before anything runs |
+| **Incremental processing** | Auto Loader reads only new files, and bronze and silver streaming tables process only new rows |
+| **Idempotency** | Auto Loader's checkpoint records which files it has read, so a rerun doesn't load them twice. Auto CDC merges by key, so a repeated shipment, event or customer change doesn't create a second valid row |
+| **Change data capture** | Customers arrive as inserts, updates and deletes, and are [kept as Type 2 history](src/freight/pipeline/silver_customers.py). Shipments and tracking events are Type 1, so only the latest version is kept |
+| **Late and out-of-order data** | Changes are ordered by timestamps from the source, not by arrival. A late file lands in the right place in history |
+| **Point-in-time joins** | Each shipment links to the customer version that applied [when it was booked](src/freight/transforms/gold.py). Shipments with no matching version are kept and flagged |
+| **Fault tolerance** | Streaming tables continue from their last checkpoint after a failure. Databricks retries pipeline runs started by the job when the error is recoverable. Bad rows go to quarantine instead of stopping the run |
+| **Recovery** | Bronze keeps the raw rows and the landing volume keeps the files, so every table can be rebuilt. QA does a full rebuild on every push to `main` |
+| **Schema evolution** | Schemas are explicit, and change only through a reviewed edit to a [schema file](src/freight/config/schemas). Until then, a new field or a value of the wrong type is kept in `_rescued_data`, so nothing is lost and the run continues |
+| **Data quality** | [Named rules](src/freight/transforms/quality.py) are recorded as pipeline metrics and stored with each failed row. A missing value counts as a failure, not a pass |
+| **Reconciliation** | [37 checks](src/freight/reconcile.py) compare the tables with an answer key, and any difference fails the job |
+| **Separation of concerns** | Business logic is in plain functions that run without Databricks. Pipeline files only connect them to tables |
+| **Environment isolation** | Dev, QA and production use separate schemas, and QA and production have separate identities |
+
+The [design document](docs/design.md) explains the reasons and trade-offs.
 
 ## Results
 
@@ -184,6 +230,10 @@ Add a [config file](src/freight/config/sources/carriers.yml) and a [schema](src/
 ## Limits
 
 This is a personal project on small synthetic data, so it says nothing about performance at scale. Deploying to production does not load data or run the pipeline.
+
+- **No schedule or alerts.** The job runs on demand, and nobody is notified when it fails.
+- **Schema changes need a person.** Nothing reports new values in `_rescued_data` yet, so someone has to look for them.
+- **Quarantine isn't deduplicated.** The same bad row sent again in a new file is recorded again.
 
 ## License
 

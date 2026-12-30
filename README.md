@@ -2,7 +2,7 @@
 
 A metadata-driven Lakehouse pipeline for Databricks, built on synthetic data for a fictional freight company.
 
-**Status: milestone 2 of 5.** Bronze, silver and quarantine tables run on Databricks and match the generator's answer key. Customer history and the gold layer come next. See the [design](docs/design.md) for the full plan.
+**Status: milestone 3 of 5.** Every layer from raw files to the gold star schema runs on Databricks and matches the generator's answer key. Next, a new source gets added through config alone. See the [design](docs/design.md) for the full plan.
 
 ## Results so far
 
@@ -17,8 +17,22 @@ From a run on the default synthetic data (seed 42):
 | Tracking events received | 1,908 | 1,908 |
 | Unique valid tracking events | 1,816 | 1,816 |
 | Tracking events quarantined | 36 | 36 |
+| Customer versions / current customers | 81 / 44 | 81 / 44 |
+| Shipments delivered / on time | 427 / 318 | 427 / 318 |
+| Shipments booked before the customer's first version | 30 | 30 |
 
-Running the job again with no new files left the contents of all nine tables unchanged.
+Running the job again with no new files left the contents of all 15 tables unchanged.
+
+**Why customer history matters:** each shipment links to the customer details that applied when it was booked. Using the customers' latest details instead would put 38 of the 479 shipments in the wrong customer city. The answer key holds the expected number of shipments per customer city, so the job would fail on that mistake.
+
+## Gold tables
+
+| Table | One row per |
+|---|---|
+| `fact_shipment` | Shipment, with its lane, weight, delivery times and on-time result |
+| `dim_customer` | Customer version, with the dates it was valid |
+| `dim_date` | Calendar date |
+| `daily_lane_performance` | Booking date, origin, destination and service level |
 
 ## Generate the data
 

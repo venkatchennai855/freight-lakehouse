@@ -22,7 +22,7 @@ def test_quarantine_totals_equal_their_rules():
     rules = Counter()
     for name, count in expected.items():
         table, _, rule = name.partition(": ")
-        if rule:
+        if rule and table.endswith("_quarantine"):
             rules[table] += count
     assert rules == {table: expected[table] for table in rules}
     assert set(rules) == {"shipments_quarantine", "tracking_events_quarantine"}

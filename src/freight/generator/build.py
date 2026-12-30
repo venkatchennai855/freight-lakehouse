@@ -68,6 +68,7 @@ def build(settings: GeneratorSettings) -> Dataset:
             "booked_before_first_customer_version": sum(
                 row["booked_at"] < lifetimes[row["customer_id"]][0] for row in current.values()
             ),
+            "by_customer_city_at_booking": _customer_cities(changes, list(current.values())),
         },
         "tracking_events": event_key,
         "customers": {
@@ -119,6 +120,20 @@ def _customer_changes(
         row["lands_on"] = (row["changed_at"] + timedelta(days=rng.random() < 0.1)).date()
     rng.shuffle(changes)
     return changes, lifetimes
+
+
+def _customer_cities(changes: list[Row], shipments: list[Row]) -> dict[str, int]:
+    """Count shipments by the city their customer had at booking, or first had if booked earlier."""
+    versions: dict[str, list[Row]] = {}
+    for change in sorted(changes, key=lambda row: row["changed_at"]):
+        if change["operation"] != "DELETE":
+            versions.setdefault(change["customer_id"], []).append(change)
+    cities: Counter[str] = Counter()
+    for shipment in shipments:
+        history = versions[shipment["customer_id"]]
+        applied = [row for row in history if row["changed_at"] <= shipment["booked_at"]]
+        cities[applied[-1]["city"] if applied else history[0]["city"]] += 1
+    return dict(sorted(cities.items()))
 
 
 def _shipments(

@@ -18,6 +18,8 @@ resources:
               - ${var.catalog}.${resources.schemas.bronze.name}
               - --silver
               - ${var.catalog}.${resources.schemas.silver.name}
+              - --gold
+              - ${var.catalog}.${resources.schemas.gold.name}
               - --answer-key
               - /Volumes/${var.catalog}/${resources.schemas.bronze.name}/${resources.volumes.landing.name}/answer_key.json
       environments:

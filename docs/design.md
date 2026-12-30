@@ -1,6 +1,6 @@
 # Freight Lakehouse: design
 
-Status: milestones 1 and 2 are built, up to the silver layer. Customer history, gold and the `carriers` source are still to come.
+Status: milestones 1 to 3 are built, up to the gold layer. The `carriers` source is still to come.
 
 ## 1. What this project shows
 
@@ -85,7 +85,7 @@ Config covers **ingestion only**. Business logic stays in Python, because pushin
 
 **Stops and packages come from the current shipment row.** If they were loaded separately, a corrected manifest that removes a package would leave the old package behind.
 
-**Facts join to customer history as of the booking time.** The match is `booked_at >= __START_AT` and `booked_at < __END_AT`, where an empty end date means current. A shipment booked before a customer's first known version uses that first version and is flagged, so it isn't dropped.
+**Facts join to customer history as of the booking time.** The match is `booked_at >= __START_AT` and `booked_at < __END_AT`, where an empty end date means current. A shipment booked before a customer's first known version uses that first version and is flagged, so it isn't dropped. A shipment with no applicable version, such as one booked after the customer was deleted, is kept with an empty customer key and flagged.
 
 **Rules produce reasons, not just drops.** Each validation adds a list of failed rules to the row. Valid rows continue and the rest go to quarantine. Pipeline expectations record the same rules as metrics.
 
@@ -158,7 +158,7 @@ Local and CI tests use PySpark 4, which needs Java 17 or later and has built-in 
 ### Confirmed by running it
 
 - Auto Loader reads nested XML from a volume, using an explicit schema.
-- One pipeline publishes to separate bronze and silver schemas. Gold follows in milestone 3.
+- One pipeline publishes to separate bronze, silver and gold schemas.
 
 ### Still to confirm
 

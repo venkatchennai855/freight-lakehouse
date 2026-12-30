@@ -139,6 +139,25 @@ def test_bookings_fit_customer_history(output):
     assert answer_key(output)["shipments"]["booked_before_first_customer_version"] == early
 
 
+def test_customer_city_at_booking_matches_files(output):
+    changes = [row for row in json_rows(output, "customers") if row["operation"] != "DELETE"]
+    at_booking, latest = Counter(), Counter()
+    for shipment in current_shipments(output).values():
+        own = [row for row in changes if row["customer_id"] == shipment["customer_id"]]
+        earlier = [row for row in own if row["changed_at"] <= shipment["booked_at"]]
+        version = (
+            max(earlier, key=lambda row: row["changed_at"])
+            if earlier
+            else min(own, key=lambda row: row["changed_at"])
+        )
+        at_booking[version["city"]] += 1
+        latest[max(own, key=lambda row: row["changed_at"])["city"]] += 1
+
+    assert answer_key(output)["shipments"]["by_customer_city_at_booking"] == at_booking
+    # Otherwise the key could not tell a join to history from a join to current details.
+    assert at_booking != latest
+
+
 def test_default_data_contains_every_awkward_case(tmp_path):
     write(build(GeneratorSettings()), tmp_path)
     key = answer_key(tmp_path)

@@ -4,6 +4,9 @@ from pathlib import Path
 
 import pytest
 
+from freight.config import load_sources
+from freight.generator import GeneratorSettings, build, write
+
 ROOT = Path(__file__).parents[1]
 
 
@@ -28,3 +31,19 @@ def spark():
     )
     yield session
     session.stop()
+
+
+@pytest.fixture(scope="session")
+def landed(spark, tmp_path_factory):
+    out = tmp_path_factory.mktemp("landed")
+    dataset = build(GeneratorSettings(customers=10, shipments=60))
+    write(dataset, out)
+    # Files are named one by one: Spark cannot list folders on Windows by itself.
+    frames = {
+        source.name: spark.read.format(source.format)
+        .options(**source.reader_options)
+        .schema(source.schema)
+        .load([file.as_posix() for file in sorted((out / "landing" / source.path).iterdir())])
+        for source in load_sources()
+    }
+    return frames, dataset.answer_key
